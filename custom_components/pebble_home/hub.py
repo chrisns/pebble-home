@@ -34,6 +34,7 @@ from .const import (
     CONF_FRIGATE_LABELS,
     CONF_FRIGATE_VIBE,
     CONF_FRIGATE_ZONES_ONLY,
+    CONF_QUIET,
     CONF_LOCKS,
     CONF_MEDIA,
     CONF_PEOPLE,
@@ -423,6 +424,9 @@ class PebbleHub:
             # Connection blips are not news.
             await self._bump()
             return
+        if self.quiet(vibe):
+            await self._bump()
+            return
         msg = f"by {by}" if by and by != "System" else ""
         await self.async_add_event(KIND_ALARM, f"Alarm {title.lower()}", msg, cam, vibe)
 
@@ -436,7 +440,7 @@ class PebbleHub:
             fired = new.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE) and new.state != old.state
         else:
             fired = new.state == STATE_ON and old.state != STATE_ON
-        if not fired:
+        if not fired or self.quiet():
             return
         now = time.monotonic()
         if now - self._last_doorbell < DOORBELL_DEBOUNCE:
@@ -452,6 +456,14 @@ class PebbleHub:
         self._door_task = self.hass.async_create_task(
             self.async_add_event(KIND_DOORBELL, "Doorbell", "Someone at the door", cam, "doorbell")
         )
+
+    def quiet(self, vibe: str | None = None) -> bool:
+        """True while the quiet entity (a phone's Focus, say) is on. An alarm still gets through."""
+        if vibe == "alarm":
+            return False
+        eid = self.opts.get(CONF_QUIET)
+        st = self.hass.states.get(eid) if eid else None
+        return bool(st and st.state == STATE_ON)
 
     def _is_door_cam(self, cam: str | None) -> bool:
         door = self.opts.get(CONF_DOORBELL_CAMERA)
@@ -506,6 +518,9 @@ class PebbleHub:
             vibe = {"passive": "none", "critical": "alarm"}.get(level) or (
                 "doorbell" if kind == KIND_DOORBELL else "short"
             )
+        if self.quiet(vibe):
+            _LOGGER.debug("Quiet (%s on): dropped %s", self.opts.get(CONF_QUIET), title or message)
+            return None
         actions = [
             {"action": str(a.get("action")), "title": str(a.get("title") or a.get("action"))[:20],
              "destructive": bool(a.get("destructive")), "auth": bool(a.get("authenticationRequired"))}
@@ -573,7 +588,7 @@ class PebbleHub:
         event_id = after.get("id")
         label = after.get("label")
         labels = self._list(CONF_FRIGATE_LABELS) or DEFAULT_FRIGATE_LABELS
-        if not event_id or label not in labels or after.get("false_positive"):
+        if not event_id or label not in labels or after.get("false_positive") or self.quiet():
             return
         if event_id in self._frigate_seen:
             return

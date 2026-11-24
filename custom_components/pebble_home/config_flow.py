@@ -28,6 +28,7 @@ from .const import (
     CONF_FRIGATE_LABELS,
     CONF_FRIGATE_VIBE,
     CONF_FRIGATE_ZONES_ONLY,
+    CONF_QUIET,
     CONF_KEY,
     CONF_LOCKS,
     CONF_MEDIA,
@@ -120,6 +121,7 @@ def _schema(defaults: dict[str, Any]) -> vol.Schema:
                 ["script", "scene", "button", "input_button", "automation", "switch", "light", "input_boolean"]
             ),
             vol.Optional(CONF_AGENT, **d(CONF_AGENT)): sel.ConversationAgentSelector(),
+            vol.Optional(CONF_QUIET, **d(CONF_QUIET)): single(["binary_sensor", "input_boolean", "switch"]),
             vol.Optional(CONF_FRIGATE, **d(CONF_FRIGATE, False)): bool,
             vol.Optional(CONF_FRIGATE_LABELS, **d(CONF_FRIGATE_LABELS, DEFAULT_FRIGATE_LABELS)): sel.SelectSelector(
                 sel.SelectSelectorConfig(

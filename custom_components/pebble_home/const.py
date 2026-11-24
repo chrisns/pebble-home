@@ -24,6 +24,9 @@ CONF_FRIGATE = "frigate_events"
 CONF_FRIGATE_LABELS = "frigate_labels"
 CONF_FRIGATE_VIBE = "frigate_vibrate"
 CONF_FRIGATE_ZONES_ONLY = "frigate_zones_only"
+# While this entity is on (an iPhone Focus binary_sensor, say) the watch gets no alerts,
+# except an alarm going off.
+CONF_QUIET = "quiet_entity"
 
 FRIGATE_VIBE_ALWAYS = "always"
 FRIGATE_VIBE_ARMED = "armed"

@@ -24,7 +24,8 @@
           "watch_pin": "Watch PIN",
           "media_players": "Speakers",
           "exit_delay": "Exit delay",
-          "entry_delay": "Entry delay"
+          "entry_delay": "Entry delay",
+          "quiet_entity": "Quiet while on"
         },
         "data_description": {
           "alarm_entity": "Shown on the face; arm and disarm from the watch.",
@@ -43,7 +44,8 @@
           "watch_pin": "Digits you enter on the watch to unlock doors. Optional. If set, the watch asks for it to disarm or unlock, and Home Assistant checks it. You can also set one in the Pebble app's Home settings.",
           "media_players": "Sonos and other players you can control from the watch.",
           "exit_delay": "How long your panel counts down when arming. Shown as a countdown on the watch.",
-          "entry_delay": "How long the panel waits after a door opens before the siren."
+          "entry_delay": "How long the panel waits after a door opens before the siren.",
+          "quiet_entity": "While this is on (your iPhone Focus sensor, say) the watch gets no alerts, the doorbell included. An alarm going off still buzzes."
         }
       }
     },
@@ -82,7 +84,8 @@
           "watch_pin": "Watch PIN",
           "media_players": "Speakers",
           "exit_delay": "Exit delay",
-          "entry_delay": "Entry delay"
+          "entry_delay": "Entry delay",
+          "quiet_entity": "Quiet while on"
         },
         "data_description": {
           "alarm_entity": "Shown on the face; arm and disarm from the watch.",
@@ -101,7 +104,8 @@
           "watch_pin": "Digits you enter on the watch to unlock doors. Optional. If set, the watch asks for it to disarm or unlock, and Home Assistant checks it. You can also set one in the Pebble app's Home settings.",
           "media_players": "Sonos and other players you can control from the watch.",
           "exit_delay": "How long your panel counts down when arming. Shown as a countdown on the watch.",
-          "entry_delay": "How long the panel waits after a door opens before the siren."
+          "entry_delay": "How long the panel waits after a door opens before the siren.",
+          "quiet_entity": "While this is on (your iPhone Focus sensor, say) the watch gets no alerts, the doorbell included. An alarm going off still buzzes."
         }
       }
     },

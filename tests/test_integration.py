@@ -505,3 +505,32 @@ async def test_face_hears_when_the_watch_build_is_older_than_shipped(hass, setup
     # An old Home app shows on the face too.
     r = await setup.client.get("/api/pebble_home/v1/sync", headers={**H, "X-Pebble-App": "app/0.9.0"})
     assert (await r.json())["state"]["upd"] == "app"
+
+
+async def test_quiet_entity_holds_alerts_but_not_the_alarm(hass, setup):
+    hass.states.async_set("binary_sensor.phone_focus", "on")
+    hass.config_entries.async_update_entry(
+        setup.entry, options={**setup.entry.options, "quiet_entity": "binary_sensor.phone_focus"}
+    )
+    await hass.async_block_till_done()
+    hub = setup.entry.runtime_data
+
+    await _notify(hass, "Someone at the door", **PHONE_DATA)
+    hass.states.async_set("binary_sensor.doorbell", "on")
+    await hass.async_block_till_done()
+    frigate = {"id": "evq", "label": "person", "camera": "porch", "false_positive": False, "current_zones": ["porch_step"]}
+    with patch.object(hub, "_frigate_snapshot", return_value=_jpeg()):
+        await hub._on_frigate(SimpleNamespace(payload=json.dumps({"type": "update", "after": frigate})))
+    await hass.services.async_call("alarm_control_panel", "alarm_arm_away", {"entity_id": "alarm_control_panel.house"}, blocking=True)
+    await hass.async_block_till_done()
+    assert not hub.events, "Focus on: nothing reaches the watch"
+
+    await _notify(hass, "Smoke in the kitchen", vibe="alarm")
+    assert [e.msg for e in hub.events] == ["Smoke in the kitchen"], "an alarm still gets through"
+
+    hass.states.async_set("binary_sensor.phone_focus", "off")
+    hass.states.async_set("binary_sensor.doorbell", "off")
+    await hass.async_block_till_done()
+    hass.states.async_set("binary_sensor.doorbell", "on")
+    await hass.async_block_till_done()
+    assert hub.events[-1].kind == "doorbell", "Focus off: the doorbell buzzes again"
