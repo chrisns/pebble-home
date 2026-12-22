@@ -140,14 +140,44 @@ static void draw_text(GContext *ctx, const char *txt, const char *font, GRect bo
 #define SIDE_CX 214
 #define ACCENT GColorMagenta
 
-static const char *alarm_word(AlarmState a) {
-  switch (a) {
-    case ALARM_DISARMED: return "OFF";
-    case ALARM_ARMED_HOME: return "HOME";
-    case ALARM_ARMED_NIGHT: return "NIGHT";
-    case ALARM_ARMED_AWAY: return "AWAY";
-    case ALARM_TRIGGERED: return "ALARM";
-    default: return "--";
+// Steps in k: "842", "8.4k", "12k".
+static void fmt_k(char *out, size_t n, int v) {
+  if (v < 1000) snprintf(out, n, "%d", v);
+  else if (v < 10000) snprintf(out, n, "%d.%dk", v / 1000, (v % 1000) / 100);
+  else snprintf(out, n, "%dk", v / 1000);
+}
+
+// Today's steps in a disc whose ring fills towards a usual day's total for
+// this day of the week. The Round 2 has no heart rate sensor.
+static void draw_health(GContext *ctx, GColor fg) {
+  HealthValue steps = 0, usual = 0;
+#if defined(PBL_HEALTH)
+  time_t now = time(NULL), start = time_start_of_today();
+  if (health_service_metric_accessible(HealthMetricStepCount, start, now) & HealthServiceAccessibilityMaskAvailable) {
+    steps = health_service_sum_today(HealthMetricStepCount);
+    usual = health_service_sum_averaged(HealthMetricStepCount, start, start + SECONDS_PER_DAY,
+                                        HealthServiceTimeScopeDailyWeekdayOrWeekend);
+  }
+#endif
+  GPoint c = GPoint(SIDE_CX, 106);
+  GRect ring = GRect(c.x - 16, c.y - 16, 33, 33);
+  graphics_context_set_fill_color(ctx, GColorBlack);
+  graphics_fill_circle(ctx, c, 16);
+  graphics_context_set_fill_color(ctx, GColorDarkGray);
+  graphics_fill_radial(ctx, ring, GOvalScaleModeFitCircle, 3, 0, TRIG_MAX_ANGLE);
+  if (usual > 0 && steps > 0) {
+    int32_t a = steps >= usual ? TRIG_MAX_ANGLE : (int32_t)((int64_t)TRIG_MAX_ANGLE * steps / usual);
+    graphics_context_set_fill_color(ctx, steps >= usual ? GColorGreen : GColorChromeYellow);
+    graphics_fill_radial(ctx, ring, GOvalScaleModeFitCircle, 3, 0, a);
+  }
+  char num[8];
+  fmt_k(num, sizeof(num), (int)steps);
+  draw_text(ctx, num, FONT_KEY_GOTHIC_14_BOLD, GRect(c.x - 14, c.y - 10, 28, 18), GColorWhite);
+  if (usual > 0) {
+    char lbl[12];
+    fmt_k(num, sizeof(num), (int)usual);
+    snprintf(lbl, sizeof(lbl), "of %s", num);
+    draw_text(ctx, lbl, FONT_KEY_GOTHIC_14, GRect(SIDE_CX - 32, 122, 64, 18), fg);
   }
 }
 
@@ -213,12 +243,9 @@ static void draw_sidebar(GContext *ctx, GRect b, AlarmState a, bool stale) {
     if (sp && strlen(cond) > 7) *sp = 0;  // "Partly cloudy" -> "Partly"
     draw_text(ctx, cond, FONT_KEY_GOTHIC_14, GRect(SIDE_CX - 32, 66, 64, 18), fg);
   }
-  // Alarm: a shield in the state colour on a dark disc so it reads on magenta.
-  graphics_context_set_fill_color(ctx, GColorBlack);
-  graphics_fill_circle(ctx, GPoint(SIDE_CX, 106), 15);
-  theme_icon(ctx, ICON_SHIELD, GPoint(SIDE_CX, 105), 9, stale ? GColorLightGray : theme_alarm_colour(a));
-  draw_text(ctx, stale ? (g_home.configured ? "OFFLINE" : "SETUP") : alarm_word(a), FONT_KEY_GOTHIC_14_BOLD,
-            GRect(SIDE_CX - 32, 121, 64, 18), fg);
+  // Middle: today's steps against a usual day, from the watch's own sensors.
+  // (The alarm is above the time.)
+  draw_health(ctx, fg);
   // Date
   time_t now = time(NULL);
   struct tm *t = localtime(&now);
@@ -230,6 +257,66 @@ static void draw_sidebar(GContext *ctx, GRect b, AlarmState a, bool stale) {
   draw_text(ctx, num[0] == ' ' ? num + 1 : num, FONT_KEY_GOTHIC_24_BOLD, GRect(SIDE_CX - 30, 156, 60, 28), fg);
   // Watch battery
   draw_battery(ctx, GPoint(SIDE_CX - 2, 198), fg);
+}
+
+// Rim lettering: a tiny stroke font drawn in 1 px lines, each letter's
+// baseline on a circle just inside the rim and its strokes bent to follow it,
+// reading top to bottom down the left side with the feet towards the edge.
+// Glyphs are strokes of (x, y) digit pairs on a 4 x 6 grid, y up; a space
+// separates strokes.
+static const char *rim_glyph(char c) {
+  switch (c) {
+    case 'A': return "0004264440 0343";
+    case 'B': return "00063645443303 3342413000";
+    case 'D': return "00062644422000";
+    case 'E': return "46060040 0333";
+    case 'I': return "1636 2620 1030";
+    case 'L': return "060040";
+    case 'N': return "00064046";
+    case 'P': return "00063645443303";
+    case 'T': return "0646 2620";
+    case 'U': return "060110304146";
+    default: return NULL;
+  }
+}
+
+#define RIM_SCALE 1.25f  // grid unit in pixels: letters 5 wide, 7.5 tall
+#define RIM_ADVANCE 6    // grid units per letter, gap included
+#define RIM_SPACE 4
+
+static GPoint rim_point(GPoint c, float radius, float s, float total, float gx, float gy) {
+  // s and gx run along the baseline (down the left side), gy inwards.
+  float along = s + gx * RIM_SCALE;
+  float ang = 0.75f + (total / 2 - along) / (radius * 6.2831853f);  // in turns; 0.75 is 9 o'clock
+  int32_t t = (int32_t)(ang * TRIG_MAX_ANGLE);
+  float r = radius - gy * RIM_SCALE;
+  return GPoint(c.x + (int)(sin_lookup(t) * r / TRIG_MAX_RATIO + 0.5f),
+                c.y - (int)(cos_lookup(t) * r / TRIG_MAX_RATIO + 0.5f));
+}
+
+static void draw_rim_text(GContext *ctx, const char *txt, GRect b, int radius, GColor col) {
+  GPoint c = grect_center_point(&b);
+  float total = 0;
+  for (const char *p = txt; *p; p++) total += (*p == ' ' ? RIM_SPACE : RIM_ADVANCE) * RIM_SCALE;
+  total -= (RIM_ADVANCE - 4) * RIM_SCALE;  // no gap after the last letter
+  graphics_context_set_stroke_color(ctx, col);
+  graphics_context_set_stroke_width(ctx, 1);
+  graphics_context_set_antialiased(ctx, true);
+  float s = 0;
+  for (const char *p = txt; *p; p++) {
+    const char *g = rim_glyph(*p);
+    for (; g && *g; g++) {
+      // One stroke: consecutive digit pairs until a space or the end.
+      GPoint prev = rim_point(c, radius, s, total, g[0] - '0', g[1] - '0');
+      for (g += 2; *g && *g != ' '; g += 2) {
+        GPoint next = rim_point(c, radius, s, total, g[0] - '0', g[1] - '0');
+        graphics_draw_line(ctx, prev, next);
+        prev = next;
+      }
+      if (!*g) break;
+    }
+    s += (*p == ' ' ? RIM_SPACE : RIM_ADVANCE) * RIM_SCALE;
+  }
 }
 
 static void draw_face(GContext *ctx, GRect b) {
@@ -252,39 +339,35 @@ static void draw_face(GContext *ctx, GRect b) {
   graphics_draw_text(ctx, hh, big, GRect(lx, 56, lw, 66), GTextOverflowModeFill, GTextAlignmentCenter, NULL);
   graphics_draw_text(ctx, mm, big, GRect(lx, 122, lw, 66), GTextOverflowModeFill, GTextAlignmentCenter, NULL);
 
-  // Above the time: the latest event, or what's playing, in the accent colour.
-  char line[48] = "";
-  GColor lc = ACCENT;
-  if (g_home.last.id && time(NULL) - g_home.last.ts < 7200) {
-    char ago[12];
-    fmt_ago(g_home.last.ts, ago, sizeof(ago));
-    snprintf(line, sizeof(line), "%s · %s", g_home.last.title, ago);
-    lc = theme_kind_colour(g_home.last.kind);
-  } else {
-    for (int i = 0, n = list_count(g_home.media); i < n; i++) {
-      char st[12], title[42];
-      list_field(g_home.media, i, 2, st, sizeof(st));
-      if (strcmp(st, "playing") != 0) continue;
-      list_field(g_home.media_t, i, 0, title, sizeof(title));
-      snprintf(line, sizeof(line), "%s", title);
-      break;
+  // Above the time: the alarm in its colour and, over it, a print under way.
+  if (stale) {
+    draw_text(ctx, g_home.configured ? "Offline" : "Set up", FONT_KEY_GOTHIC_14_BOLD,
+              GRect(lx + 30, 36, lw - 34, 18), GColorLightGray);
+  } else if (g_home.have_state) {
+    draw_text(ctx, g_home.alarm_label, FONT_KEY_GOTHIC_14_BOLD, GRect(lx + 30, 36, lw - 34, 18),
+              theme_alarm_colour(a));
+    if (g_home.print_pct >= 0) {
+      char line[32], eta[8] = "";
+      if (g_home.print_eta > 0) {
+        time_t when = g_home.print_eta;
+        strftime(eta, sizeof(eta), clock_is_24h_style() ? "%H:%M" : "%l:%M", localtime(&when));
+      }
+      snprintf(line, sizeof(line), "%s %d%%%s%s", g_home.print_paused ? "Paused" : "Print",
+               (int)g_home.print_pct, eta[0] ? " · " : "", eta[0] == ' ' ? eta + 1 : eta);
+      draw_text(ctx, line, FONT_KEY_GOTHIC_14_BOLD, GRect(lx + 44, 18, lw - 58, 18), ACCENT);
     }
   }
-  if (line[0]) draw_text(ctx, line, FONT_KEY_GOTHIC_14_BOLD, GRect(lx + 30, 36, lw - 34, 18), lc);
 
-  // Below the time: lock and openings. (No presence: phone location isn't
-  // reliable enough to put on the wrist.)
+  // An older build than the integration ships: say so round the left rim.
+  if (g_home.upd[0]) draw_rim_text(ctx, "UPDATE IN PEBBLE APP", b, 125, GColorChromeYellow);
+
+  // Below the time: doors and windows left open.
   if (g_home.have_state && !stale) {
-    char lock_state[12] = "", status[40];
-    list_field(g_home.locks, 0, 2, lock_state, sizeof(lock_state));
-    bool locked = strcmp(lock_state, "locked") == 0;
-    if (g_home.open_n) {
-      snprintf(status, sizeof(status), "%s · %d open", locked ? "Locked" : "Unlocked", (int)g_home.open_n);
-    } else {
-      snprintf(status, sizeof(status), "%s · All shut", locked ? "Locked" : "Unlocked");
-    }
+    char status[24];
+    if (g_home.open_n) snprintf(status, sizeof(status), "%d open", (int)g_home.open_n);
+    else snprintf(status, sizeof(status), "All shut");
     draw_text(ctx, status, FONT_KEY_GOTHIC_14_BOLD, GRect(lx + 10, 194, lw - 10, 18),
-              (!locked || g_home.open_n) ? GColorOrange : GColorLightGray);
+              g_home.open_n ? GColorOrange : GColorLightGray);
   } else if (!g_home.configured) {
     draw_text(ctx, "Set up in the Pebble app", FONT_KEY_GOTHIC_14, GRect(lx + 6, 192, lw - 6, 18), GColorLightGray);
   }
@@ -459,6 +542,12 @@ static void bt(bool connected) {
   layer_mark_dirty(s_canvas);
 }
 
+#if defined(PBL_HEALTH)
+static void health(HealthEventType type, void *ctx) {
+  if (type != HealthEventSleepUpdate && s_canvas) layer_mark_dirty(s_canvas);
+}
+#endif
+
 static void window_load(Window *w) {
   Layer *root = window_get_root_layer(w);
   s_canvas = layer_create(layer_get_bounds(root));
@@ -485,6 +574,9 @@ static void init(void) {
   accel_tap_service_subscribe(tap);
   battery_state_service_subscribe(battery);
   connection_service_subscribe((ConnectionHandlers) { .pebble_app_connection_handler = bt });
+#if defined(PBL_HEALTH)
+  health_service_events_subscribe(health, NULL);
+#endif
   schedule_poll();
 }
 
@@ -494,6 +586,9 @@ static void deinit(void) {
   accel_tap_service_unsubscribe();
   battery_state_service_unsubscribe();
   connection_service_unsubscribe();
+#if defined(PBL_HEALTH)
+  health_service_events_unsubscribe();
+#endif
   window_destroy(s_window);
 }
 

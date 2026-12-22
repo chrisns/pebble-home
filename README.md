@@ -5,8 +5,8 @@ Home Assistant on a Pebble Round 2 (`gabbro`, 260×260 colour, round). Three par
 | Part | What it does |
 |---|---|
 | `custom_components/pebble_home` | Home Assistant integration. Watches the house, keeps an event feed with snapshots, converts camera frames and album art into bitmaps the watch draws directly, and exposes a small, keyed API. Adds `notify.pebble` (takes phone-style `data:` with images), `notify.pebble_watch`, `pebble_home.alert`, battery and last-seen sensors, and a PIN lockout reset button. |
-| `watchface/` | **Home Face.** Time ringed by the alarm state (green disarmed, amber home, violet night, red away, blinking for entry and exit delay). Weather, latest event or now playing, front lock, open doors and windows, and who is home. When the doorbell goes, the face becomes the porch camera, refreshing live. Flick your wrist to dismiss it. |
-| `watchapp/` | **Home.** Alarm arm and disarm (PIN), Sonos music with album art and a volume ring, live cameras, event history with snapshots, locks, quick actions, Assist by voice, and status. Quick Launch opens straight into Music. |
+| `watchface/` | **Home Face.** Time ringed by the alarm state (green disarmed, amber home, violet night, red away, blinking for entry and exit delay). Weather, the alarm state over the time with print progress and finish time while OctoPrint is printing (found automatically), "UPDATE IN PEBBLE APP" in thin lettering round the left edge when Home Face or Home is older than the build the integration ships, open doors and windows, and today's steps from the watch's own sensors, with a ring that fills towards your usual total for that day of the week (the Round 2 has no heart rate sensor). When the doorbell goes, the face becomes the porch camera, refreshing live. Flick your wrist to dismiss it. |
+| `watchapp/` | **Home.** Alarm arm and disarm (PIN), Sonos music with album art and a volume ring, live cameras, event history with snapshots, locks, quick actions, Assist by voice, and status. |
 
 ## How alerts reach the watch
 
@@ -75,6 +75,12 @@ During a doorbell alert, Up or Down then opens Home and unlocks the door. Inside
 Select and Down all unlock; the alert shows live video from the camera (about one frame a
 second over Bluetooth) and closes 45 s after the ring. The pill says **Unlocked** only once
 Home Assistant has seen the lock open.
+
+**Quick Launch.** Home can sit on any of the watch's Quick Launch slots (Tap Up, Tap Down,
+Hold Up, Hold Center, Hold Down, Hold Back), and each slot can open a different screen:
+the main menu, Alarm, Music, Cameras, Events, Doors, Actions, Assist or Status. Choose them
+under **Quick Launch** on Home's settings page in the Pebble app. Every slot opens the main
+menu until you change it, and a ringing doorbell always comes first.
 
 ### Watch: building it yourself
 
